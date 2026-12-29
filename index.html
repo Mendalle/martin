@@ -16,18 +16,10 @@ button{padding:0;border:0;background:none}
 [hidden]{display:none!important}
 body.intro-lock,body.lightbox-open{overflow:hidden}
 body::before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(ellipse at 50% -10%,#24313e,transparent 62%),radial-gradient(circle at 100% 95%,#24252b,transparent 52%),#0e131b}
-.sky{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:-1;color:#dfba86}
-.sky svg{position:absolute;inset:-8% -13%;width:126%;height:116%;overflow:visible;animation:drift 11s ease-in-out -4s alternate infinite}
-.sky svg+svg{color:#94b6cb;animation:counter 14s ease-in-out -6s alternate infinite}
-.sky path{fill:none;stroke:currentColor;stroke-width:1;vector-effect:non-scaling-stroke;opacity:.32}
-.sky circle{fill:currentColor;opacity:.8}
-.sky .fine{stroke-dasharray:1 9;stroke-linecap:round}
-@keyframes drift{from{transform:translate3d(-4%,2%,0) rotate(-3deg)}to{transform:translate3d(5%,-3%,0) rotate(3deg)}}
-@keyframes counter{from{transform:translate3d(4%,3%,0) rotate(3deg)}to{transform:translate3d(-5%,-3%,0) rotate(-3deg)}}
-.intro .sky{position:absolute;z-index:0;color:#a77848}
-.intro .sky svg+svg{color:#617e8e}
-body.lightbox-open .sky svg,body.intro-lock> .sky svg,body.asleep .sky svg{animation-play-state:paused}
-@media(max-width:640px),(pointer:coarse){.sky svg{animation-duration:7s;animation-delay:-3.1s}.sky svg+svg{animation-duration:9s;animation-delay:-4.2s}}
+/* Фон находится ниже сетки и не перехватывает жесты. */
+.sky{display:block;position:fixed;top:0;left:0;width:100%;height:100vh;height:100lvh;z-index:0;pointer-events:none;contain:strict}
+.intro .sky{position:absolute;height:100%}
+#album{z-index:1}
     .intro {
       position: fixed;
       z-index: 50;
@@ -179,6 +171,8 @@ header{text-align:center;padding:clamp(30px,5vw,58px) 0 24px}
 .kicker::after{transform:rotate(180deg)}
 h1{display:inline-block;font:normal clamp(62px,8vw,96px)/1.1 var(--serif);letter-spacing:-.06em;margin:9px 0 22px;position:relative}
 h1 svg{width:.55em;height:.55em;position:absolute;left:100%;top:.04em;margin-left:.1em;stroke:var(--gold);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transform:rotate(10deg)}
+h1 .paw{left:auto;right:100%;top:auto;bottom:.01em;width:.51em;height:.51em;margin:0 .1em 0 0;transform:rotate(-19deg);stroke-width:1.95}
+@media(max-width:380px){h1{font-size:min(62px,18vw)}}
 nav{display:flex;gap:clamp(16px,4vw,40px);justify-content:center;align-items:center}
 nav button{font-size:14px;color:#b8c1ca;position:relative;min-height:44px;transition:color .2s}
 nav small{font-size:11px;font-variant-numeric:tabular-nums;vertical-align:top;margin-left:5px;opacity:.85}
@@ -247,7 +241,7 @@ footer button{padding:10px}
     }
     .media-stage img {
       cursor: zoom-in;
-      transition: transform .18s ease;
+      transition: none;
       transform-origin: center center;
       user-select: none;
       -webkit-user-drag: none;
@@ -259,7 +253,9 @@ footer button{padding:10px}
     }
     .media-stage img.zoomed { cursor: grab; touch-action: none; }
     .media-stage img.zoomed:active { cursor: grabbing; }
-    .media-stage img.dragging { transition: none; }
+    .media-stage.photo-mode,.media-stage.photo-mode img{touch-action:none;overscroll-behavior:contain}
+    .media-stage.photo-mode img{width:100%;height:100%;background:transparent;object-fit:contain}
+    .media-stage.photo-mode .under{pointer-events:none}
     .media-stage video {
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
@@ -356,29 +352,9 @@ footer button{padding:10px}
 </style>
 </head>
 <body class="intro-lock">
-<div class="sky" aria-hidden="true">
-<svg viewBox="0 0 540 900" preserveAspectRatio="none">
- <path d="M-80 62C125 252 302 20 610 192M-50 520Q240 226 575 481T-20 848"/>
- <path class="fine" d="M-70 87C132 264 337 20 600 213M-35 540Q240 235 575 500T-25 858"/>
- <circle cx="129" cy="135" r="2.2"/><circle cx="462" cy="129" r="1.7"/><circle cx="335" cy="379" r="2.5"/><circle cx="67" cy="699" r="2.1"/>
-</svg>
-<svg viewBox="0 0 540 900" preserveAspectRatio="none">
- <path d="M-30 223C205 97 353 268 592 55M50 -10C470 183 78 578 545 764M-47 672C189 835 322 643 603 777"/>
- <path class="fine" d="M0 197C229 96 329 259 601 37M-50 657C201 824 347 626 622 774"/>
- <circle cx="97" cy="179" r="1.7"/><circle cx="407" cy="158" r="2"/><circle cx="271" cy="403" r="2"/><circle cx="152" cy="728" r="2"/>
-</svg></div>
+<canvas class="sky" id="albumSky" aria-hidden="true"></canvas>
 <section class="intro" id="intro" aria-label="Фотография Мартина">
-<div class="sky" aria-hidden="true">
-<svg viewBox="0 0 540 900" preserveAspectRatio="none">
- <path d="M-80 62C125 252 302 20 610 192M-50 520Q240 226 575 481T-20 848"/>
- <path class="fine" d="M-70 87C132 264 337 20 600 213M-35 540Q240 235 575 500T-25 858"/>
- <circle cx="129" cy="135" r="2.2"/><circle cx="462" cy="129" r="1.7"/><circle cx="335" cy="379" r="2.5"/><circle cx="67" cy="699" r="2.1"/>
-</svg>
-<svg viewBox="0 0 540 900" preserveAspectRatio="none">
- <path d="M-30 223C205 97 353 268 592 55M50 -10C470 183 78 578 545 764M-47 672C189 835 322 643 603 777"/>
- <path class="fine" d="M0 197C229 96 329 259 601 37M-50 657C201 824 347 626 622 774"/>
- <circle cx="97" cy="179" r="1.7"/><circle cx="407" cy="158" r="2"/><circle cx="271" cy="403" r="2"/><circle cx="152" cy="728" r="2"/>
-</svg></div>
+  <canvas class="sky" id="paperSky" aria-hidden="true"></canvas>
   <button class="skip-intro" id="skipIntro" type="button">Открыть альбом <span aria-hidden="true">↗</span></button>
   <div class="intro-card" id="introCard">
     <img class="intro-photo" id="introPhoto" src="photos/41.jpg" alt="Мартин" fetchpriority="high" decoding="async">
@@ -389,7 +365,13 @@ footer button{padding:10px}
 <div id="album" inert>
 <header>
 <p class="kicker">Маленькая история в кадрах</p>
-<h1>Мартин<svg viewBox="0 0 56 56" aria-hidden="true">
+<h1>Мартин<svg class="paw" aria-hidden="true" viewBox="0 0 56 56">
+  <ellipse cx="10" cy="23" rx="4.6" ry="6.6" transform="rotate(-26 10 23)"/>
+  <ellipse cx="21.1" cy="13" rx="4.9" ry="7.1" transform="rotate(-10 21.1 13)"/>
+  <ellipse cx="34.9" cy="13" rx="4.9" ry="7.1" transform="rotate(10 34.9 13)"/>
+  <ellipse cx="46" cy="23" rx="4.6" ry="6.6" transform="rotate(26 46 23)"/>
+  <path d="M28 24C21 24 20 30 15 35C8 42 12 51 21 48Q28 45 35 48C44 51 48 42 41 35C36 30 35 24 28 24Z"/>
+</svg><svg viewBox="0 0 56 56" aria-hidden="true">
 <path d="M12 24 13 8 24 16Q30 14 36 16L46 9 46 26Q53 43 30 46Q7 45 12 24Z"/>
 <path d="M18 28q3 5 6 0m10 0q3 5 6 0m-13 6h4l-2 2zM4 32l10 2M5 39l9-2m30-3 9-2m-9 5 8 2"/>
 </svg></h1>
@@ -442,8 +424,7 @@ const byId=id=>document.getElementById(id);
 const album=byId("album"),grid=byId("grid"),intro=byId("intro"),introPhoto=byId("introPhoto");
 const lightbox=byId("lightbox"),mediaStage=byId("mediaStage"),viewerCaption=byId("viewerCaption");
 const zoomControls=byId("zoomControls"),zoomValue=byId("zoomValue"),zoomInBtn=byId("zoomInBtn"),zoomOutBtn=byId("zoomOutBtn");
-const ZOOM_LEVELS=[1,1.75,2.5,3.25];
-let zoomIndex=0,panX=0,panY=0,activeImage=null,currentIndex=0,lastFocused=null;
+let activeImage=null,currentIndex=0,lastFocused=null;
 const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 const economical=Boolean(navigator.connection?.saveData || /(^|-)2g$/.test(navigator.connection?.effectiveType || ""));
 const photos=items.filter(x=>x.type==="photo"),videos=items.filter(x=>x.type==="video");
@@ -569,57 +550,194 @@ else{
   setTimeout(start,850);
   setTimeout(()=>{if(!introPhoto.complete)revealAlbum()},3600);
 }
-    function clampPan(image, x, y, scale) {
-      const stageW = mediaStage.clientWidth || image.offsetWidth;
-      const stageH = mediaStage.clientHeight || image.offsetHeight;
-      const maxX = Math.max(0, (image.offsetWidth * scale - stageW) / 2);
-      const maxY = Math.max(0, (image.offsetHeight * scale - stageH) / 2);
-      return {
-        x: Math.min(maxX, Math.max(-maxX, x)),
-        y: Math.min(maxY, Math.max(-maxY, y))
-      };
-    }
-
-    function updateZoomUI() {
-      const scale = ZOOM_LEVELS[zoomIndex];
-      zoomValue.textContent = `${Math.round(scale * 100)}%`;
-      zoomOutBtn.disabled = zoomIndex === 0;
-      zoomInBtn.disabled = zoomIndex === ZOOM_LEVELS.length - 1;
-    }
-
-    function applyZoomTransform() {
-      if (!activeImage) return;
-      const scale = ZOOM_LEVELS[zoomIndex];
-      if (scale <= 1) {
-        panX = 0;
-        panY = 0;
-        activeImage.style.transform = "";
-        activeImage.classList.remove("zoomed");
-      } else {
-        const clamped = clampPan(activeImage, panX, panY, scale);
-        panX = clamped.x;
-        panY = clamped.y;
-        activeImage.classList.add("zoomed");
-        activeImage.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
-      }
-      updateZoomUI();
-    }
-
-    function setZoomIndex(index, resetPan = true) {
-      if (!activeImage) return;
-      zoomIndex = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, index));
-      if (resetPan) {
-        panX = 0;
-        panY = 0;
-      }
-      applyZoomTransform();
-    }
-
-    function cycleZoom() {
-      if (!activeImage) return;
-      setZoomIndex((zoomIndex + 1) % ZOOM_LEVELS.length, true);
-    }
-
+// Все координаты считаются в пикселях относительно центра области просмотра.
+const minZoom=1, maxZoom=5;
+const levels=[1,1.75,2.5,3.25,4,5];
+const clamp=(value,lo,hi)=>Math.max(lo,Math.min(value,hi));
+const fingers=new Map();
+let zoom=1, x=0, y=0, targetZoom=1, bounds=null;
+let gesture=null, lastTap=null, multi=false, previewImage=null, paintFrame=0, motionFrame=0;
+let vx=0,vy=0,lastMove=0;
+function measure(){
+  const r=mediaStage.getBoundingClientRect();
+  const item=list[currentIndex];
+  const w=activeImage?.naturalWidth||item.width||previewImage?.naturalWidth||r.width;
+  const h=activeImage?.naturalHeight||item.height||previewImage?.naturalHeight||r.height;
+  const fit=Math.min(r.width/w,r.height/h);
+  bounds={cx:r.left+r.width/2,cy:r.top+r.height/2,sw:r.width,sh:r.height,w:w*fit,h:h*fit};
+}
+function paint(){
+  paintFrame=0;
+  if(!activeImage)return;
+  const css='translate3d('+x+'px,'+y+'px,0) scale('+zoom+')';
+  activeImage.style.transform=css;
+  if(previewImage)previewImage.style.transform=css;
+  activeImage.classList.toggle('zoomed',zoom>1);
+  const percent=Math.round(zoom*100)+'%';
+  if(zoomValue.textContent!==percent)zoomValue.textContent=percent;
+  zoomOutBtn.disabled=zoom<=minZoom;
+  zoomInBtn.disabled=zoom>=maxZoom;
+}
+function place(scale,left,top){
+  if(!bounds)measure();
+  zoom=clamp(scale,minZoom,maxZoom);
+  const dx=Math.max(0,(bounds.w*zoom-bounds.sw)/2);
+  const dy=Math.max(0,(bounds.h*zoom-bounds.sh)/2);
+  x=clamp(left,-dx,dx);y=clamp(top,-dy,dy);
+  if(!paintFrame)paintFrame=requestAnimationFrame(paint);
+}
+function stopMotion(){
+  if(motionFrame)cancelAnimationFrame(motionFrame);
+  motionFrame=0;targetZoom=zoom;
+}
+function clearGesture(){
+  gesture=null;multi=false;lastTap=null;vx=vy=lastMove=0;
+  const ids=[...fingers.keys()];fingers.clear();
+  for(const id of ids){
+    if(mediaStage.hasPointerCapture?.(id))mediaStage.releasePointerCapture(id);
+  }
+}
+function resetView(){
+  stopMotion();clearGesture();
+  if(paintFrame)cancelAnimationFrame(paintFrame);
+  paintFrame=0;zoom=targetZoom=1;x=y=0;bounds=null;
+  previewImage=null;activeImage=null;
+  mediaStage.classList.remove('photo-mode');
+}
+function refit(){
+  if(!activeImage)return;
+  const before=bounds;
+  measure();
+  if(before){
+    place(zoom,x*bounds.w/(before.w||1),y*bounds.h/(before.h||1));
+    if(fingers.size)beginGesture();
+  }
+}
+// Кнопки, двойной тап и колесо плавно приближают выбранную точку.
+function focusZoom(value,px=0,py=0,duration=240){
+  if(!activeImage || fingers.size)return;
+  stopMotion();
+  targetZoom=clamp(value,minZoom,maxZoom);
+  const from=zoom, ax=(px-x)/from, ay=(py-y)/from;
+  const started=performance.now();
+  function tick(now){
+    const t=reduced.matches?1:clamp((now-started)/duration,0,1);
+    const s=t===1?targetZoom:from+(targetZoom-from)*(1-(1-t)**3);
+    place(s,px-ax*s,py-ay*s);
+    motionFrame=t===1?0:requestAnimationFrame(tick);
+  }
+  if(reduced.matches)tick(started);else motionFrame=requestAnimationFrame(tick);
+}
+function stepZoom(dir){
+  const next=dir>0 ? levels.find(n=>n>targetZoom+.001) : [...levels].reverse().find(n=>n<targetZoom-.001);
+  focusZoom(next??(dir>0?maxZoom:minZoom));
+}
+function midpoint(a,b){
+  return {px:(a.x+b.x)/2-bounds.cx,py:(a.y+b.y)/2-bounds.cy,
+    dist:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+}
+function beginGesture(){
+  const [a,b]=fingers.values();
+  vx=vy=0;lastMove=performance.now();
+  if(!a){gesture=null;return}
+  if(b){
+    multi=true;lastTap=null;
+    const {px,py,dist}=midpoint(a,b);
+    gesture={scale:zoom,dist,ax:(px-x)/zoom,ay:(py-y)/zoom};
+  }else{
+    gesture={start:a,left:x,top:y,when:lastMove,dragged:false,original:zoom};
+  }
+}
+function moveGesture(e){
+  if(!fingers.has(e.pointerId))return;
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const [a,b]=fingers.values();
+  if(b){
+    const {px,py,dist}=midpoint(a,b);
+    const s=clamp(gesture.scale*dist/gesture.dist,minZoom,maxZoom);
+    place(s,px-gesture.ax*s,py-gesture.ay*s);
+    return;
+  }
+  const dx=a.x-gesture.start.x,dy=a.y-gesture.start.y;
+  if(Math.hypot(dx,dy)>7)gesture.dragged=true;
+  if(zoom<=1)return;
+  const now=performance.now(),dt=Math.max(5,now-lastMove);
+  const oldX=x,oldY=y;
+  place(zoom,gesture.left+dx,gesture.top+dy);
+  if(dt>80)vx=vy=0;
+  vx=.45*vx+.55*(x-oldX)/dt;
+  vy=.45*vy+.55*(y-oldY)/dt;
+  lastMove=now;
+}
+// Небольшая инерция при отпускании увеличенной фотографии.
+function glide(){
+  if(reduced.matches || performance.now()-lastMove>65 || Math.hypot(vx,vy)<.15)return;
+  let prev=performance.now();
+  vx=clamp(vx,-2.3,2.3);vy=clamp(vy,-2.3,2.3);
+  function tick(now){
+    const dt=clamp(now-prev,1,34);prev=now;
+    const decay=Math.exp(-dt/105);
+    const ox=x,oy=y;
+    place(zoom,x+vx*105*(1-decay),y+vy*105*(1-decay));
+    vx=ox===x?0:vx*decay;vy=oy===y?0:vy*decay;
+    motionFrame=Math.hypot(vx,vy)>.022?requestAnimationFrame(tick):0;
+  }
+  motionFrame=requestAnimationFrame(tick);
+}
+mediaStage.addEventListener('pointerdown',e=>{
+  if(!activeImage || e.button!==0 || fingers.has(e.pointerId))return;
+  stopMotion();measure();
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  try{mediaStage.setPointerCapture(e.pointerId)}catch{}
+  beginGesture();
+});
+mediaStage.addEventListener('pointermove',moveGesture);
+function release(e){
+  if(!fingers.has(e.pointerId))return;
+  const cancelled=e.type!=='pointerup';
+  const old=fingers.get(e.pointerId);
+  if(!cancelled && (old.x!==e.clientX || old.y!==e.clientY))moveGesture(e);
+  const g=gesture;
+  fingers.delete(e.pointerId);
+  if(cancelled){multi=true;lastTap=null}
+  if(fingers.size){beginGesture();return}
+  gesture=null;
+  const wasMulti=multi;multi=false;
+  targetZoom=zoom;
+  if(cancelled || !activeImage)return;
+  if(wasMulti){
+    if(zoom<1.025)focusZoom(1);
+    else if(g.dragged)glide();
+    return;
+  }
+  const dx=e.clientX-g.start.x,dy=e.clientY-g.start.y;
+  const now=performance.now();
+  if(g.dragged){
+    lastTap=null;
+    if(g.original>1){glide();return}
+    if(e.pointerType!=='mouse' && Math.abs(dx)>55 && Math.abs(dx)>Math.abs(dy)*1.35)
+      openViewer(currentIndex+(dx<0?1:-1));
+    return;
+  }
+  if(now-g.when>330){lastTap=null;return}
+  if(lastTap && now-lastTap.when<330 && Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<32){
+    lastTap=null;
+    focusZoom(zoom>1.03?1:2.5,e.clientX-bounds.cx,e.clientY-bounds.cy);
+  }else{
+    lastTap={when:now,x:e.clientX,y:e.clientY};
+  }
+}
+for(const name of ['pointerup','pointercancel','lostpointercapture'])mediaStage.addEventListener(name,release);
+window.addEventListener('blur',()=>{stopMotion();clearGesture()});
+window.addEventListener('resize',()=>{stopMotion();clearGesture();refit()});
+if('ResizeObserver' in window)new ResizeObserver(()=>{if(activeImage)refit()}).observe(mediaStage);
+lightbox.addEventListener('wheel',e=>{
+  if(!activeImage || !e.deltaY || fingers.size)return;
+  e.preventDefault();measure();
+  const unit=e.deltaMode===1?16:e.deltaMode===2?bounds.sh:1;
+  const factor=Math.exp(-clamp(e.deltaY*unit*(e.ctrlKey ? .009 : .003),-.5,.5));
+  focusZoom(targetZoom*factor,e.clientX-bounds.cx,e.clientY-bounds.cy,125);
+},{passive:false});
 
 function openViewer(index){
   if(!list.length)return;
@@ -628,7 +746,7 @@ function openViewer(index){
   if(!lightbox.classList.contains("open"))lastFocused=grid.children[currentIndex]||document.activeElement;
   mediaStage.querySelector("video")?.pause();
   mediaStage.replaceChildren();
-  activeImage=null;panX=panY=zoomIndex=0;
+  resetView();
   zoomControls.hidden=item.type!=="photo";
   viewerCaption.textContent=item.caption;
   byId("position").textContent=(currentIndex+1)+" / "+list.length;
@@ -636,18 +754,20 @@ function openViewer(index){
   const error=()=>{if(item===list[currentIndex])viewerCaption.textContent="Не удалось загрузить кадр. Проверь соединение."};
   if(item.type==="photo"){
     const image=document.createElement("img");
+    mediaStage.classList.add("photo-mode");
     activeImage=image;image.className="full";image.alt=item.caption;image.draggable=false;
     const thumb=grid.children[currentIndex]?.querySelector("img")?.src;
     const under=document.createElement("img");
     if(thumb){
+      previewImage=under;
       under.className="under";under.alt="";under.src=thumb;
       mediaStage.appendChild(under);
     }
-    image.onload=()=>{if(activeImage===image){image.classList.add("ready");under.remove()}};
+    image.onload=()=>{if(activeImage===image){image.classList.add("ready");under.remove();previewImage=null;refit()}};
     image.onerror=()=>{error();zoomControls.hidden=true};
     mediaStage.appendChild(image);
     image.src=item.src;
-    enableImagePan(image);updateZoomUI();
+    measure();paint();
   }else{
     const video=document.createElement("video");
     video.controls=true;video.autoplay=true;video.playsInline=true;video.muted=true;
@@ -661,91 +781,20 @@ function openViewer(index){
   document.body.classList.add("lightbox-open");
   byId("closeBtn").focus({preventScroll:true});
 }
-    function enableImagePan(image) {
-      let dragging = false;
-      let moved = false;
-      let startX = 0, startY = 0, originX = 0, originY = 0;
-      let lastTapTime = 0, lastTapX = 0, lastTapY = 0;
-
-      image.addEventListener("pointerdown", event => {
-        if (event.pointerType === "mouse" && event.button !== 0) return;
-        moved = false;
-        if (zoomIndex === 0) return;
-        dragging = true;
-        startX = event.clientX;
-        startY = event.clientY;
-        originX = panX;
-        originY = panY;
-        image.classList.add("dragging");
-        try { image.setPointerCapture(event.pointerId); } catch {}
-      });
-
-      image.addEventListener("pointermove", event => {
-        if (!dragging) return;
-        const deltaX = event.clientX - startX;
-        const deltaY = event.clientY - startY;
-        if (Math.abs(deltaX) + Math.abs(deltaY) > 4) moved = true;
-
-        const scale = ZOOM_LEVELS[zoomIndex];
-        const clamped = clampPan(image, originX + deltaX, originY + deltaY, scale);
-        panX = clamped.x;
-        panY = clamped.y;
-        image.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
-      });
-
-      const stop = (event) => {
-        if (dragging) {
-          dragging = false;
-          image.classList.remove("dragging");
-          try { image.releasePointerCapture(event.pointerId); } catch {}
-        }
-
-        if (event.type === "pointerup" && event.pointerType !== "mouse" && !moved) {
-          const now = performance.now();
-          if (
-            now - lastTapTime < 320 &&
-            Math.hypot(event.clientX - lastTapX, event.clientY - lastTapY) < 28
-          ) {
-            if (event.cancelable) event.preventDefault();
-            cycleZoom();
-            lastTapTime = 0;
-          } else {
-            lastTapTime = now;
-            lastTapX = event.clientX;
-            lastTapY = event.clientY;
-          }
-        }
-      };
-
-      image.addEventListener("pointerup", stop);
-      image.addEventListener("pointercancel", stop);
-
-      image.addEventListener("dblclick", event => {
-        if (event.sourceCapabilities?.firesTouchEvents || event.pointerType === "touch") return;
-        event.preventDefault();
-        cycleZoom();
-      });
-    }
-
-
 function closeViewer(){
   mediaStage.querySelector("video")?.pause();
-  activeImage=null;
+  resetView();
   lightbox.classList.remove("open");
   document.body.classList.remove("lightbox-open");
   mediaStage.replaceChildren();album.inert=false;
   lastFocused?.focus({preventScroll:true});
 }
-zoomInBtn.onclick=()=>setZoomIndex(zoomIndex+1);
-zoomOutBtn.onclick=()=>setZoomIndex(zoomIndex-1);
+zoomInBtn.onclick=()=>stepZoom(1);
+zoomOutBtn.onclick=()=>stepZoom(-1);
 byId("closeBtn").onclick=closeViewer;
 byId("prevBtn").onclick=()=>openViewer(currentIndex-1);
 byId("nextBtn").onclick=()=>openViewer(currentIndex+1);
-lightbox.addEventListener("click",e=>{if(e.target===lightbox || e.target===mediaStage)closeViewer()});
-lightbox.addEventListener("wheel",e=>{
-  if(!activeImage || !e.deltaY)return;
-  e.preventDefault();setZoomIndex(zoomIndex+(e.deltaY<0?1:-1));
-},{passive:false});
+lightbox.addEventListener("click",e=>{if(e.target===lightbox || (!activeImage && e.target===mediaStage))closeViewer()});
 document.addEventListener("keydown",e=>{
   if(!lightbox.classList.contains("open"))return;
   if(e.key==="Escape")closeViewer();
@@ -755,19 +804,197 @@ document.addEventListener("keydown",e=>{
 });
 let touch=null;
 lightbox.addEventListener("touchstart",e=>{
-  touch=e.touches.length===1 && !zoomIndex && !e.target.closest("button") ? e.touches[0] : null;
+  touch=!activeImage && e.touches.length===1 && !e.target.closest("button") ? e.touches[0] : null;
 },{passive:true});
 lightbox.addEventListener("touchcancel",()=>{touch=null});
 lightbox.addEventListener("touchend",e=>{
   const first=touch;touch=null;
-  if(!first || zoomIndex || e.changedTouches.length!==1)return;
+  if(!first || activeImage || e.changedTouches.length!==1)return;
   const last=e.changedTouches[0];
   const dx=last.clientX-first.clientX,dy=last.clientY-first.clientY;
   if(e.target.tagName==="VIDEO" && first.clientY>e.target.getBoundingClientRect().bottom-64)return;
   if(Math.abs(dx)>55 && Math.abs(dx)>Math.abs(dy)*1.35)openViewer(currentIndex+(dx<0?1:-1));
 },{passive:true});
-window.addEventListener("resize",()=>{if(activeImage && zoomIndex>0)applyZoomTransform()});
 
+
+// Линии вычисляются один раз при изменении размеров. Положение света задаётся
+// расстоянием вдоль линии в пикселях. Частицы двигаются независимо.
+function makeFlow(width,height,light,seed){
+  let state=seed>>>0;
+  function random(){
+    state=(Math.imul(state,1664525)+1013904223)>>>0;
+    return state/4294967296;
+  }
+  const palette=light?['157,100,44','71,111,134']:['247,202,137','151,201,231'];
+  const tint=(kind,opacity)=>'rgba('+palette[kind]+','+opacity+')';
+  const narrow=width<680;
+  const tracks=[],dust=[];
+  const tau=2*Math.PI;
+  function track(kind,dir,speed,curve,alpha,dots=false,vertical=false){
+    const n=160, pts=[], arc=new Float64Array(n+1);
+    const path=new Path2D();
+    for(let i=0;i<=n;i++){
+      const u=i/n*1.24-.12;
+      const wave=curve(u);
+      const baseline=vertical?0:curve(.5);
+      const v=vertical?wave:baseline+(wave-baseline)*Math.min(1,Math.max(.46,width/height*.94));
+      const x=width*(vertical?v:u),y=height*(vertical?u:v);
+      pts.push([x,y]);
+      if(i){
+        arc[i]=arc[i-1]+Math.hypot(x-pts[i-1][0],y-pts[i-1][1]);
+        path.lineTo(x,y);
+      }else path.moveTo(x,y);
+    }
+    const length=arc[n], hue=tint(kind,alpha);
+    const span=Math.min(narrow?126:268,length*.245);
+    const count=length>1030?2:1;
+    const period=length/count;
+    const phase=random()*period;
+    const currentSpeed=speed*(narrow ? 0.79:1)*(.89+.22*random());
+    const frequency=.38+.29*random();
+    // Концы светлой полосы интерполируются строго на тех же отрезках.
+    function at(distance){
+      let a=0,b=n;
+      while(b-a>1){const m=(a+b)>>1;if(arc[m]<distance)a=m;else b=m}
+      const f=(distance-arc[a])/(arc[b]-arc[a]);
+      return [pts[a][0]+(pts[b][0]-pts[a][0])*f,pts[a][1]+(pts[b][1]-pts[a][1])*f,b];
+    }
+    function ribbon(c,mid){
+      const start=mid-span*.5,end=mid+span*.5;
+      if(start>=length || end<=0)return;
+      const a=at(Math.max(0,start)),b=at(Math.min(length,end));
+      const p=at(start),q=at(end);
+      const grad=c.createLinearGradient(p[0],p[1],q[0],q[1]);
+      grad.addColorStop(0,tint(kind,0));
+      grad.addColorStop(dir>0 ? 0.60:.29,tint(kind,.28));
+      grad.addColorStop(dir>0 ? 0.82:.18,tint(kind,light ? 0.66:.86));
+      grad.addColorStop(1,tint(kind,0));
+      c.beginPath();c.moveTo(a[0],a[1]);
+      for(let i=a[2];i<b[2];i++)c.lineTo(pts[i][0],pts[i][1]);
+      c.lineTo(b[0],b[1]);c.strokeStyle=grad;
+      c.globalAlpha=.115;c.lineWidth=3.3;c.stroke();
+      c.globalAlpha=1;c.lineWidth=1.15;c.stroke();
+    }
+    tracks.push((c,t)=>{
+      const motion=currentSpeed*(t+.38*Math.sin(frequency*t+phase));
+      c.lineWidth=dots?1.22:.86;c.strokeStyle=hue;
+      if(dots){
+        c.setLineDash([.22,9.78]);
+        c.lineDashOffset=-dir*(motion*.30%10);
+        c.stroke(path);
+        c.setLineDash([]);c.lineDashOffset=0;
+      }else{
+        c.stroke(path);
+        const head=((phase+dir*motion)%period+period)%period;
+        for(let i=-1;i<=count;i++)ribbon(c,head+period*i);
+      }
+    });
+  }
+  // Пространство у названия остаётся свободным.
+  const top=u=>.13+.086*Math.sin(tau*(u-.20))+.028*Math.cos(tau*1.7*u);
+  const rise=u=>.18+.094*Math.sin(tau*(u+.17))+.026*Math.cos(tau*1.5*u);
+  const mid=u=>.52+.12*Math.sin(tau*(u-.015))-.035*Math.sin(tau*1.85*u);
+  const bottom=u=>.81+.092*Math.cos(tau*(u-.082))+.027*Math.sin(tau*2*u);
+  track(0,1,72,top,.31);
+  track(0,1,54,u=>top(u)+.012+.007*Math.cos(tau*u),.43,true);
+  track(1,-1,58,rise,.24);
+  track(1,1,48,u=>.47+.134*Math.cos(tau*(u+.15)),.21);
+  track(0,-1,82,mid,.24);
+  track(1,-1,61,u=>bottom(u)+.032+.021*Math.sin(tau*u),.24);
+  track(0,1,53,bottom,.29);
+  track(0,1,42,u=>bottom(u)-.016-.008*Math.cos(tau*u),.38,true);
+  if(!narrow){
+    track(1,1,45,u=>.065+.065*Math.sin(tau*(u-.28)),.16,false,true);
+    track(0,-1,39,u=>.938+.054*Math.cos(tau*(u+.17)),.16,false,true);
+  }
+  const total=narrow?13:23;
+  for(let i=0;i<total;i++){
+    const u=((i%5)+.12+.76*random())/5;
+    const v=(Math.floor(i/5)+.14+.70*random())/Math.ceil(total/5);
+    const x=u*width,y=v*height;
+    const a=tau*random(),b=tau*random(),d=tau*random();
+    const r=.85+1.34*random(), rate=.32+.42*random();
+    const dx=Math.min(width*.09,65)*(.53+.47*random());
+    const dy=Math.min(height*.085,56)*(.52+.48*random());
+    const color=i%2;
+    dust.push((c,t)=>{
+      const z=t*rate;
+      const px=x+dx*(Math.sin(z+a)+.42*Math.cos(z*1.79+b));
+      const py=y+dy*(Math.cos(z*.764+b)+.47*Math.sin(z*1.482+d));
+      const pulse=.54+.18*Math.sin(z*1.36+d)+.1*Math.cos(z*2.34+a);
+      const center=Math.min(1,Math.max(0,(.31-Math.abs(px/width-.5))*9));
+      const fade=1-.54*center*Math.min(1,Math.max(0,(218-py)/48));
+      c.beginPath();c.arc(px,py,r*2.35,0,tau);
+      c.fillStyle=tint(color,.055*fade);c.fill();
+      c.beginPath();c.arc(px,py,r,0,tau);
+      c.fillStyle=tint(color,pulse*fade);c.fill();
+    });
+  }
+  return function draw(c,t){
+    c.clearRect(0,0,width,height);
+    c.lineCap="round";c.lineJoin="round";
+    for(const drawTrack of tracks)drawTrack(c,t);
+    for(const drift of dust)drift(c,t);
+  };
+}
+
+// Одновременно анимируется только один фон. Зум и сетка не зависят от Canvas.
+(function setupBackground(){
+  const scene=byId("albumSky"),paper=byId("paperSky");
+  if(!scene?.getContext || typeof Path2D==="undefined")return;
+  const seed=(Math.random()*4294967296)>>>0;
+  let frame=0,previous=0,deadline=0,elapsed=0,active=null,draw=null,ctx=null;
+  const interval=1000/(economical?18:30);
+  function paint(){
+    if(draw)draw(ctx,elapsed);
+  }
+  function tick(now){
+    if(!previous)previous=now;
+    const dt=now-previous;
+    if(now>=deadline-.5){
+      elapsed+=Math.min(dt,80)/1000;
+      previous=now;deadline=Math.max(deadline+interval,now+interval*.5);
+      paint();
+    }
+    frame=requestAnimationFrame(tick);
+  }
+  function sync(){
+    if(frame)cancelAnimationFrame(frame);
+    frame=0;previous=0;deadline=0;
+    if(document.hidden || document.body.classList.contains("lightbox-open"))return;
+    const canvas=intro.hidden||intro.classList.contains("dismissed")?scene:paper;
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w||!h)return;
+    if(canvas!==active || canvas.logicalWidth!==w || canvas.logicalHeight!==h){
+      const ratio=Math.min(window.devicePixelRatio||1,2,Math.sqrt(2200000/(w*h)));
+      canvas.width=Math.ceil(w*ratio);canvas.height=Math.ceil(h*ratio);
+      ctx=canvas.getContext("2d");
+      if(!ctx)return;
+      ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
+      draw=makeFlow(w,h,canvas===paper,seed);
+      canvas.logicalWidth=w;canvas.logicalHeight=h;active=canvas;
+    }
+    if(intro.hidden && paper.width>1){paper.width=1;paper.height=1}
+    paint();
+    if(!reduced.matches)frame=requestAnimationFrame(tick);
+  }
+  let scheduled=0;
+  function schedule(){
+    if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;sync()});
+  }
+  const changes=new MutationObserver(schedule);
+  changes.observe(intro,{attributes:true,attributeFilter:["class","hidden"]});
+  changes.observe(document.body,{attributes:true,attributeFilter:["class"]});
+  document.addEventListener("visibilitychange",sync);
+  window.addEventListener("pageshow",sync);
+  window.addEventListener("resize",schedule);
+  if(typeof ResizeObserver!=="undefined"){
+    const sizes=new ResizeObserver(schedule);
+    sizes.observe(scene);sizes.observe(paper);
+  }
+  reduced.addEventListener?.("change",sync);
+  sync();
+})();
 </script>
 </body>
 </html>
