@@ -1,0 +1,145 @@
+# Положить в .github/workflows/martin.yml в основной ветке репозитория.
+# В Settings → Pages → Source выбрать GitHub Actions.
+name: Альбом Мартина
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: martin-pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Собрать альбом из папок photos и videos
+        shell: python
+        run: |
+          import hashlib
+          import json
+          import os
+          import re
+          import shutil
+          import subprocess
+          import tempfile
+          from pathlib import Path
+          from urllib.parse import quote
+
+          # Подпись по желанию. Например, «44 - Первый снег.jpg».
+          # Снимки и ролики лежат прямо в своих папках, без подпапок.
+          out = Path(tempfile.mkdtemp(prefix="martin-", dir=os.environ["RUNNER_TEMP"]))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              print(f"site={out}", file=f)
+
+          def order(p):
+              parts = re.split(r"([0-9]+)", p.stem.casefold())
+              key = tuple(int(s) if i % 2 else s for i, s in enumerate(parts))
+              return key, p.name
+
+          copies = {}
+
+          def collect(folder, extensions, kind, label):
+              base = Path(folder)
+              if base.is_symlink():
+                  raise ValueError(f"Папка {folder} не должна быть ссылкой")
+              if not base.is_dir():
+                  return []
+              (out / folder).mkdir()
+              seen = {}
+              result = []
+              for p in sorted(base.iterdir(), key=order):
+                  if p.name.startswith(".") or p.is_symlink() or not p.is_file():
+                      continue
+                  if p.suffix.lower() not in extensions:
+                      print("Пропущен неподдерживаемый файл", repr(p.name))
+                      continue
+                  with p.open("rb") as f:
+                      if f.read(64).startswith(b"version https://git-lfs.github.com/spec/"):
+                          raise ValueError(f"Вместо файла {p} найдена ссылка Git LFS")
+                      f.seek(0)
+                      digest = hashlib.file_digest(f, "sha256").hexdigest()
+                  if p.stat().st_size == 0:
+                      raise ValueError(f"Пустой файл {p}")
+                  if digest in seen:
+                      copies[quote(p.as_posix())] = quote(folder + "/" + seen[digest])
+                      print("Точная копия пропущена", repr(p.name), "совпадает с", repr(seen[digest]))
+                      continue
+                  seen[digest] = p.name
+                  shutil.copyfile(p, out / p)
+                  caption = re.fullmatch(r"[0-9]+\s+[-–—]\s+(.+)", p.stem)
+                  number = len(result) + 1
+                  default = f"{label} {number:02d}" if kind == "photo" else f"{label} {number}"
+                  result.append({
+                      "type": kind,
+                      "src": quote(p.as_posix()) + "?v=" + digest[:12],
+                      "caption": caption[1].strip() if caption else default,
+                  })
+              return result
+
+          photos = collect("photos", {".jpg", ".jpeg", ".png", ".webp", ".avif"}, "photo", "Фото")
+          videos = collect("videos", {".mp4", ".webm"}, "video", "Видео")
+          if not photos:
+              raise ValueError("В photos нет фотографий. Пустой альбом не будет опубликован.")
+
+          # Меняем только публикуемую копию. В репозиторий ничего не записывается.
+          html = Path("index.html").read_text(encoding="utf-8-sig")
+
+          def once(pattern, value):
+              global html
+              html, count = re.subn(pattern, lambda m: value(m), html, flags=re.S)
+              if count != 1:
+                  raise ValueError("Проверьте шаблон index.html. Не удалось однозначно найти " + pattern)
+
+          def cover(match):
+              preferred = match[2].split("?")[0].lower()
+              preferred = copies.get(preferred, preferred).lower()
+              src = next((p["src"] for p in photos if p["src"].split("?")[0].lower() == preferred), photos[0]["src"])
+              return match[1] + src + '"'
+
+          once(r'(<img\b[^>]*\bid="introPhoto"[^>]*\bsrc=")([^"]*)"', cover)
+          data = json.dumps(photos + videos, ensure_ascii=True).replace("<", r"\u003c")
+          duration = re.search(r'\bintroDuration:\s*(\d+)', html)
+          config = {"photoCount": len(photos), "introDuration": int(duration[1]) if duration else 3200}
+          replacement = "const CONFIG = " + json.dumps(config) + ";\n    const items = " + data + ";\n\n    "
+          once(r'const CONFIG\s*=\s*\{.*?const items\s*=\s*\[\s*\];.*?(?=const grid\s*=\s*document\.getElementById)',
+               lambda m: replacement)
+          once(r'\$\{CONFIG\.videos\.length\}', lambda m: str(len(videos)))
+
+          script = next(s.split("</script>")[0] for s in html.split("<script>")[1:] if "const items =" in s)
+          subprocess.run(["node", "--check", "-"], input=script, text=True, check=True)
+          (out / "index.html").write_text(html, encoding="utf-8")
+          report = f"Мартин · {len(photos)} фото и {len(videos)} видео"
+          print(report)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              print("## " + report, file=f)
+        id: album
+
+      - name: Подготовить сайт для GitHub Pages
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ steps.album.outputs.site }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Опубликовать альбом
+        id: deployment
+        uses: actions/deploy-pages@v4
