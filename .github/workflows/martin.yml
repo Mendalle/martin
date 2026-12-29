@@ -1,5 +1,3 @@
-# Положить в .github/workflows/martin.yml в основной ветке репозитория.
-# В Settings → Pages → Source выбрать GitHub Actions.
 name: Альбом Мартина
 
 on:
@@ -23,110 +21,145 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Собрать альбом из папок photos и videos
+      - name: Подготовить обработку фото и обложек видео
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/album-env"
+          "$RUNNER_TEMP/album-env/bin/pip" install --disable-pip-version-check --only-binary=:all: 'Pillow>=12.3,<15'
+          if ! command -v ffmpeg >/dev/null && [ -d videos ]; then
+            "$RUNNER_TEMP/album-env/bin/pip" install --disable-pip-version-check --only-binary=:all: 'imageio-ffmpeg>=0.6,<1'
+          fi
+          echo "$RUNNER_TEMP/album-env/bin" >> "$GITHUB_PATH"
+
+      - name: Собрать альбом и миниатюры
         shell: python
         run: |
-          import hashlib
-          import json
-          import os
-          import re
-          import shutil
-          import subprocess
-          import tempfile
+          import hashlib, io, json, os, re, shutil, subprocess, tempfile
           from pathlib import Path
           from urllib.parse import quote
+          from PIL import Image, ImageOps
 
-          # Подпись по желанию. Например, «44 - Первый снег.jpg».
-          # Снимки и ролики лежат прямо в своих папках, без подпапок.
-          out = Path(tempfile.mkdtemp(prefix="martin-", dir=os.environ["RUNNER_TEMP"]))
-          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              print(f"site={out}", file=f)
+          out = Path(tempfile.mkdtemp(prefix="martin-",dir=os.environ["RUNNER_TEMP"]))
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print(f"site={out}",file=f)
+          (out / "preview").mkdir()
+          ffmpeg = shutil.which("ffmpeg")
+          if not ffmpeg and Path("videos").exists():
+              import imageio_ffmpeg
+              ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 
-          def order(p):
-              parts = re.split(r"([0-9]+)", p.stem.casefold())
-              key = tuple(int(s) if i % 2 else s for i, s in enumerate(parts))
-              return key, p.name
+          def order(path):
+              parts = re.split(r"([0-9]+)",path.stem.casefold())
+              return [int(s) if i%2 else s for i,s in enumerate(parts)], path.name
 
-          copies = {}
+          def title(stem,default):
+              # «44 - Первый снег», «44—Первый снег», «Любимая кофточка».
+              name = stem.strip()
+              if re.fullmatch(r"[0-9_ .()-]+",name) or re.match(
+                  r"^(?:IMG|MVIMG|VID|VIDEO|DSC[FNO]?|PXL|DCIM|MOV|MVI|CAM|SAM|GX|GOPR|WP|PHOTO|IMAGE|SCREENSHOT|TELEGRAM|WHATSAPP(?: IMAGE| VIDEO)?)[ _().-]*[0-9]",name,re.I):
+                  return default
+              if re.fullmatch(r"[a-f0-9-]{24,}|[0-9]{4}-[0-9]{2}-[0-9]{2}[T _0-9.:-]*",name,re.I):
+                  return default
+              return re.sub(r"^[0-9]+\s*[-–—]\s*(?=[^0-9\s])","",name).strip() or default
 
-          def collect(folder, extensions, kind, label):
-              base = Path(folder)
+          def thumbnail(image, key, bounds, quality):
+              small = image.copy()
+              small.thumbnail(bounds, Image.Resampling.LANCZOS)
+              dest = f"preview/{key}.webp"
+              small.save(out/dest,format="WEBP",quality=quality,method=4)
+              return dest
+
+          def picture(path,kind):
+              if kind=="photo":
+                  with Image.open(path) as raw:
+                      return ImageOps.exif_transpose(raw).convert("RGB")
+              # Сначала кадр через 0,3 секунды, затем первый кадр очень короткого клипа.
+              for start in ("0.3","0"):
+                  r = subprocess.run([ffmpeg,"-v","error","-nostdin","-protocol_whitelist","file,pipe",
+                      "-ss",start,"-i",str(path),"-an","-frames:v","1","-vf","scale=640:640:force_original_aspect_ratio=decrease",
+                      "-f","image2pipe","-vcodec","png","pipe:1"],stdout=subprocess.PIPE,timeout=45)
+                  if r.returncode==0 and r.stdout:
+                      with Image.open(io.BytesIO(r.stdout)) as frame:
+                          return frame.convert("RGB")
+              raise ValueError(f"Не удалось прочитать видео {path}")
+
+          aliases = {}
+          def collect(folder,extensions,kind):
+              base=Path(folder)
               if base.is_symlink():
-                  raise ValueError(f"Папка {folder} не должна быть ссылкой")
+                  raise ValueError("Недопустимая ссылка вместо папки")
               if not base.is_dir():
                   return []
-              (out / folder).mkdir()
-              seen = {}
-              result = []
-              for p in sorted(base.iterdir(), key=order):
-                  if p.name.startswith(".") or p.is_symlink() or not p.is_file():
+              (out/folder).mkdir()
+              seen={}
+              result=[]
+              for path in sorted(base.iterdir(),key=order):
+                  if path.name.startswith(".") or path.is_symlink() or not path.is_file():
                       continue
-                  if p.suffix.lower() not in extensions:
-                      print("Пропущен неподдерживаемый файл", repr(p.name))
+                  if path.suffix.lower() not in extensions:
+                      print("Пропуск",repr(path.name))
                       continue
-                  with p.open("rb") as f:
-                      if f.read(64).startswith(b"version https://git-lfs.github.com/spec/"):
-                          raise ValueError(f"Вместо файла {p} найдена ссылка Git LFS")
-                      f.seek(0)
-                      digest = hashlib.file_digest(f, "sha256").hexdigest()
-                  if p.stat().st_size == 0:
-                      raise ValueError(f"Пустой файл {p}")
+                  with path.open("rb") as f:
+                      digest=hashlib.file_digest(f,"sha256").hexdigest()
+                  url=quote(path.as_posix())
                   if digest in seen:
-                      copies[quote(p.as_posix())] = quote(folder + "/" + seen[digest])
-                      print("Точная копия пропущена", repr(p.name), "совпадает с", repr(seen[digest]))
+                      aliases[url]=seen[digest]
+                      print("Точная копия",repr(path.name))
                       continue
-                  seen[digest] = p.name
-                  shutil.copyfile(p, out / p)
-                  caption = re.fullmatch(r"[0-9]+\s+[-–—]\s+(.+)", p.stem)
-                  number = len(result) + 1
-                  default = f"{label} {number:02d}" if kind == "photo" else f"{label} {number}"
-                  result.append({
-                      "type": kind,
-                      "src": quote(p.as_posix()) + "?v=" + digest[:12],
-                      "caption": caption[1].strip() if caption else default,
-                  })
+                  seen[digest]=url
+                  key=kind+"-"+digest[:20]
+                  im=picture(path,kind)
+                  w,h=im.size
+                  n=len(result)+1
+                  default=f"Фото {n:02d}" if kind=="photo" else f"Видео {n}"
+                  result.append(dict(type=kind,src=url+"?v="+digest[:12],caption=title(path.stem,default),
+                                     width=w,height=h,small=thumbnail(im,key+"-s",(320,480),74),
+                                     thumb=thumbnail(im,key+"-m",(600,900),79)))
+                  shutil.copyfile(path,out/path)
               return result
 
-          photos = collect("photos", {".jpg", ".jpeg", ".png", ".webp", ".avif"}, "photo", "Фото")
-          videos = collect("videos", {".mp4", ".webm"}, "video", "Видео")
+          photos=collect("photos",{".jpg",".jpeg",".webp",".png",".avif"},"photo")
+          videos=collect("videos",{".mp4",".webm"},"video")
           if not photos:
-              raise ValueError("В photos нет фотографий. Пустой альбом не будет опубликован.")
-
-          # Меняем только публикуемую копию. В репозиторий ничего не записывается.
-          html = Path("index.html").read_text(encoding="utf-8-sig")
-
-          def once(pattern, value):
+              raise ValueError("Нет фотографий. Предыдущая публикация останется на месте.")
+          html=Path("index.html").read_text(encoding="utf-8-sig")
+          def once(pattern,value):
               global html
-              html, count = re.subn(pattern, lambda m: value(m), html, flags=re.S)
-              if count != 1:
-                  raise ValueError("Проверьте шаблон index.html. Не удалось однозначно найти " + pattern)
+              html,count=re.subn(pattern,lambda m:value(m),html,flags=re.S)
+              if count!=1:
+                  raise ValueError("Проверьте версию шаблона index.html и его разметку")
 
           def cover(match):
-              preferred = match[2].split("?")[0].lower()
-              preferred = copies.get(preferred, preferred).lower()
-              src = next((p["src"] for p in photos if p["src"].split("?")[0].lower() == preferred), photos[0]["src"])
-              return match[1] + src + '"'
+              preferred=match[2].split("?")[0]
+              preferred=aliases.get(preferred,preferred).casefold()
+              item=next((p for p in photos if p["src"].split("?")[0].casefold()==preferred),photos[0])
+              return match[1]+item["thumb"]+'"'
 
-          once(r'(<img\b[^>]*\bid="introPhoto"[^>]*\bsrc=")([^"]*)"', cover)
-          data = json.dumps(photos + videos, ensure_ascii=True).replace("<", r"\u003c")
-          duration = re.search(r'\bintroDuration:\s*(\d+)', html)
-          config = {"photoCount": len(photos), "introDuration": int(duration[1]) if duration else 3200}
-          replacement = "const CONFIG = " + json.dumps(config) + ";\n    const items = " + data + ";\n\n    "
-          once(r'const CONFIG\s*=\s*\{.*?const items\s*=\s*\[\s*\];.*?(?=const grid\s*=\s*document\.getElementById)',
-               lambda m: replacement)
-          once(r'\$\{CONFIG\.videos\.length\}', lambda m: str(len(videos)))
-
-          script = next(s.split("</script>")[0] for s in html.split("<script>")[1:] if "const items =" in s)
-          subprocess.run(["node", "--check", "-"], input=script, text=True, check=True)
-          (out / "index.html").write_text(html, encoding="utf-8")
-          report = f"Мартин · {len(photos)} фото и {len(videos)} видео"
+          once(r'(<img\b[^>]*\bid="introPhoto"[^>]*\bsrc=")([^"]*)"',cover)
+          data=json.dumps(photos+videos,ensure_ascii=True,separators=(",",":")).replace("<",r"\u003c")
+          if "/* MARTIN_MEDIA */" in html:
+              once(r"/\* MARTIN_MEDIA \*/.*?/\* END_MEDIA \*/",lambda m:data)
+          else:
+              # Переход с первого оформления без замены старого index.html в том же коммите.
+              duration=re.search(r'\bintroDuration:\s*(\d+)',html)
+              config={"photoCount":len(photos),"introDuration":int(duration[1]) if duration else 3200}
+              replacement="const CONFIG = "+json.dumps(config)+";\n    const items = "+data+";\n\n    "
+              once(r'const CONFIG\s*=\s*\{.*?const items\s*=\s*\[\s*\];.*?(?=const grid\s*=\s*document\.getElementById)',lambda m:replacement)
+              once(r'\${CONFIG\.videos\.length\}',lambda m:str(len(videos)))
+          script=next(s.split("</script>")[0] for s in html.split("<script>")[1:] if "const items =" in s)
+          subprocess.run(["node","--check","-"],input=script,text=True,check=True)
+          (out/"index.html").write_text(html,encoding="utf-8")
+          def total(key):
+              return sum((out/p[key]).stat().st_size for p in photos+videos)
+          report=f"Мартин · {len(photos)} фото и {len(videos)} видео"
           print(report)
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              print("## " + report, file=f)
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
+              print("## "+report,file=f)
+              print(f"Все маленькие миниатюры вместе — {total('small')/1024:.0f} КБ. Все средние — {total('thumb')/1024:.0f} КБ.",file=f)
         id: album
 
       - name: Подготовить сайт для GitHub Pages
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ steps.album.outputs.site }}
 
@@ -142,4 +175,4 @@ jobs:
     steps:
       - name: Опубликовать альбом
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
